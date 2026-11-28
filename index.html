@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JY Dallas Events</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px;font:15px/1.4 system-ui,sans-serif;color:#1f2733;background:#fff}
+main{max-width:900px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+h1{font-size:1.25rem;margin:0;text-align:center}
+h2{font-size:1.1rem;margin:24px 0 8px}
+button{font:inherit;padding:6px 14px;border:1px solid #c5ccd6;border-radius:6px;background:#f6f8fa;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th{padding:6px 0;font-size:.8rem;color:#5b6675}
+td{border:1px solid #dde2e9;height:84px;vertical-align:top;padding:4px;overflow-wrap:anywhere}
+td.today{background:#fff6d6}
+.ev{margin-top:3px;padding:2px 4px;border-radius:4px;background:#1a5fb4;color:#fff;font-size:.75rem;line-height:1.25}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 0;border-bottom:1px solid #e6e9ee}
+li .d{min-width:130px;font-weight:600}
+#note{margin-top:14px;font-size:.8rem;color:#5b6675}
+@media(max-width:520px){body{padding:8px}td{height:64px;padding:2px}.ev{font-size:.62rem;padding:1px 2px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <button id="prev" aria-label="Previous month">&lsaquo;</button>
+  <h1 id="title"></h1>
+  <button id="next" aria-label="Next month">&rsaquo;</button>
+</header>
+<table>
+  <thead><tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr></thead>
+  <tbody id="grid"></tbody>
+</table>
+<h2 id="listTitle"></h2>
+<ul id="list"></ul>
+<p id="note"></p>
+</main>
+<script>
+// To update automatically, paste a Google Calendar API key between the quotes.
+const API_KEY = "";
+const CALENDAR_ID = "2eb6e1649fb1f110be52ca3dfccd15cc6df1ff2a6abb19ecf1b8146e2cddbc55@group.calendar.google.com";
+const TZ = "America/Chicago";
+const MONTHS_AHEAD = 12;
+
+// Saved copy, used when there is no API key or the live request fails.
+const SAVED_ON = "November 28, 2026";
+const SAVED = [
+  {summary:"JY Night Vigil", start:{dateTime:"2026-12-11T20:00:00-06:00"}, end:{dateTime:"2026-12-12T06:00:00-06:00"}},
+  {summary:"JY Saturday Household", start:{dateTime:"2026-12-12T14:00:00-06:00"}, end:{dateTime:"2026-12-12T17:00:00-06:00"}},
+  {summary:"JY Sunday Household", start:{dateTime:"2026-12-13T14:00:00-06:00"}, end:{dateTime:"2026-12-13T17:00:00-06:00"}}
+];
+
+const $ = id => document.getElementById(id);
+const dayKey = d => new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
+const utc = key => new Date(key + "T12:00:00Z");
+const addDays = (key,n) => { const d = utc(key); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
+const label = (key,opts) => new Intl.DateTimeFormat("en-US",{timeZone:"UTC",...opts}).format(utc(key));
+const clock = s => new Intl.DateTimeFormat("en-US",{timeZone:TZ,hour:"numeric",minute:"2-digit"}).format(new Date(s));
+
+const today = dayKey(new Date());
+const [year, month] = today.split("-").map(Number);
+let offset = 0, events = [];
+
+function normalize(e){
+  const allDay = !!e.start.date;
+  const first = allDay ? e.start.date : dayKey(new Date(e.start.dateTime));
+  let last = allDay ? addDays(e.end.date,-1) : dayKey(new Date(new Date(e.end.dateTime) - 1));
+  // An overnight event under 24 hours is drawn on its start day only.
+  const short = !allDay && new Date(e.end.dateTime) - new Date(e.start.dateTime) < 864e5;
+  const time = allDay ? "All day" : clock(e.start.dateTime) + " – " + clock(e.end.dateTime)
+    + (last !== first ? " (" + label(last,{month:"short",day:"numeric"}) + ")" : "");
+  return {name:e.summary || "(No title)", where:e.location || "", first, last,
+          gridLast: short ? first : last, time, shortTime: allDay ? "" : clock(e.start.dateTime)};
+}
+
+function el(tag, text, cls){
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+
+function render(){
+  const first = new Date(Date.UTC(year, month-1+offset, 1, 12));
+  const firstKey = first.toISOString().slice(0,10);
+  const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth()+1, 0, 12)).getUTCDate();
+  const lead = first.getUTCDay();
+  $("title").textContent = label(firstKey,{month:"long",year:"numeric"});
+  $("prev").disabled = offset === 0;
+  $("next").disabled = offset === MONTHS_AHEAD;
+  $("grid").replaceChildren();
+  let row;
+  for (let i = 0; i < Math.ceil((lead+days)/7)*7; i++){
+    if (i % 7 === 0) row = $("grid").appendChild(el("tr"));
+    const cell = row.appendChild(el("td"));
+    const n = i - lead + 1;
+    if (n < 1 || n > days) continue;
+    const key = addDays(firstKey, n-1);
+    if (key === today) cell.className = "today";
+    cell.appendChild(el("div", String(n)));
+    events.filter(e => e.first <= key && key <= e.gridLast).forEach(e => {
+      const chip = cell.appendChild(el("div", (e.shortTime ? e.shortTime + " " : "") + e.name, "ev"));
+      chip.title = e.name + ", " + e.time;
+    });
+  }
+}
+
+function renderList(){
+  $("listTitle").textContent = "Upcoming events through December 31, " + year;
+  const upcoming = events.filter(e => e.last >= today && e.first <= year + "-12-31");
+  $("list").replaceChildren(...upcoming.map(e => {
+    const li = el("li");
+    li.append(el("span", label(e.first,{weekday:"short",month:"short",day:"numeric"}), "d"),
+              el("span", e.name), el("span", e.time));
+    if (e.where) li.append(el("span", e.where));
+    return li;
+  }));
+  if (!upcoming.length) $("list").append(el("li","No more events this year."));
+}
+
+async function fetchLive(){
+  const items = [];
+  let pageToken = "";
+  do {
+    const q = new URLSearchParams({key:API_KEY, singleEvents:"true", orderBy:"startTime", maxResults:"2500", timeZone:TZ,
+      timeMin: new Date(Date.UTC(year, month-1, 1)).toISOString(),
+      timeMax: new Date(Date.UTC(year, month+MONTHS_AHEAD, 2)).toISOString()});
+    if (pageToken) q.set("pageToken", pageToken);
+    const r = await fetch("https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(CALENDAR_ID) + "/events?" + q);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const data = await r.json();
+    items.push(...data.items);
+    pageToken = data.nextPageToken || "";
+  } while (pageToken);
+  return items.filter(e => e.status !== "cancelled");
+}
+
+function show(items, note){
+  events = items.map(normalize);
+  $("note").textContent = note;
+  render(); renderList();
+}
+
+$("prev").onclick = () => { offset--; render(); };
+$("next").onclick = () => { offset++; render(); };
+
+const savedNote = "Times are Central. Showing events saved on " + SAVED_ON + "; later changes are not included.";
+show(SAVED, savedNote);
+if (API_KEY) fetchLive()
+  .then(items => show(items, "Times are Central. Updated from Google Calendar."))
+  .catch(() => { $("note").textContent = "Could not reach Google Calendar. " + savedNote; });
+</script>
+</body>
+</html>
