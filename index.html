@@ -111,16 +111,17 @@ function render(){
 }
 
 function renderList(){
-  $("listTitle").textContent = "Upcoming events through December 31, " + year;
-  const upcoming = events.filter(e => e.last >= today && e.first <= year + "-12-31");
+  $("listTitle").textContent = "Upcoming events: next 12 months";
+  const end = dayKey(new Date(Date.now() + 365*864e5));
+  const upcoming = events.filter(e => e.last >= today && e.first <= end);
   $("list").replaceChildren(...upcoming.map(e => {
     const li = el("li");
-    li.append(el("span", label(e.first,{weekday:"short",month:"short",day:"numeric"}), "d"),
+    li.append(el("span", label(e.first,{weekday:"short",month:"short",day:"numeric",year:"numeric"}), "d"),
               el("span", e.name), el("span", e.time));
     if (e.where) li.append(el("span", e.where));
     return li;
   }));
-  if (!upcoming.length) $("list").append(el("li","No more events this year."));
+  if (!upcoming.length) $("list").append(el("li","No events in the next 12 months."));
 }
 
 async function fetchLive(){
