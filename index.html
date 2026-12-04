@@ -173,7 +173,7 @@ function renderList(){
     const monthName = label(date,{month:"long",year:"numeric"});
     if (monthName !== shown) $("list").append(el("li", shown = monthName, "month"));
     const li = el("li");
-    li.append(el("span", label(e.first,{weekday:"short",month:"short",day:"numeric"}), "d"),
+    li.append(el("span", e.range || label(e.first,{weekday:"short",month:"short",day:"numeric"}), "d"),
               el("span", e.name), el("span", e.time));
     if (e.where) li.append(el("span", e.where));
     $("list").append(li);
