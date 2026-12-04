@@ -19,8 +19,12 @@ td{border:1px solid #dde2e9;height:84px;vertical-align:top;padding:4px;overflow-
 td.today{background:#fff6d6}
 .ev{margin-top:3px;padding:2px 4px;border-radius:4px;background:#1a5fb4;color:#fff;font-size:.75rem;line-height:1.25}
 ul{list-style:none;padding:0;margin:0}
-li{display:flex;flex-wrap:wrap;gap:4px 16px;padding:10px 0;border-bottom:1px solid #e6e9ee}
-li .d{min-width:130px;font-weight:600}
+li{padding:10px 0;border-bottom:1px solid #e6e9ee}
+li .d{font-weight:600}
+#list li{display:grid;grid-template-columns:230px 1fr 260px;gap:2px 16px;align-items:baseline}
+#list li .where{grid-column:2 / -1;font-size:.85rem;color:#5b6675}
+#list li.month{display:block}
+@media(max-width:640px){#list li{grid-template-columns:1fr}#list li .where{grid-column:1}}
 li.month{margin-top:14px;font-size:1.05rem;font-weight:700;color:#1a5fb4;border-bottom:2px solid #1a5fb4}
 #note{margin-top:14px;font-size:.8rem;color:#5b6675}
 @media(max-width:520px){body{padding:8px}td{height:64px;padding:2px}.ev{font-size:.62rem;padding:1px 2px}}
@@ -175,7 +179,7 @@ function renderList(){
     const li = el("li");
     li.append(el("span", e.range || label(e.first,{weekday:"short",month:"short",day:"numeric"}), "d"),
               el("span", e.name), el("span", e.time));
-    if (e.where) li.append(el("span", e.where));
+    if (e.where) li.append(el("span", e.where, "where"));
     $("list").append(li);
   });
   if (!upcoming.length) $("list").append(el("li","No events in the next 12 months."));
