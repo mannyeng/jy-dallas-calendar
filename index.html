@@ -101,9 +101,13 @@ function normalize(e){
   let last = allDay ? addDays(e.end.date,-1) : dayKey(new Date(new Date(e.end.dateTime) - 1));
   // An overnight event under 24 hours is drawn on its start day only.
   const short = !allDay && new Date(e.end.dateTime) - new Date(e.start.dateTime) < 864e5;
-  const time = allDay ? "All day" : clock(e.start.dateTime) + " – " + clock(e.end.dateTime)
-    + (last !== first ? " (" + label(last,{month:"short",day:"numeric"}) + ")" : "");
-  return {name:e.summary || "(No title)", where:e.location || "", first, last,
+  const multi = !short && last !== first;
+  const d = k => label(k,{weekday:"short",month:"short",day:"numeric"});
+  const range = multi ? d(first) + " – " + d(last) : "";
+  const time = allDay ? "All day" : multi ? "Starts " + clock(e.start.dateTime) + ", ends " + clock(e.end.dateTime)
+    : clock(e.start.dateTime) + " – " + clock(e.end.dateTime)
+    + (last !== first && !multi ? " (" + label(last,{month:"short",day:"numeric"}) + ")" : "");
+  return {name:e.summary || "(No title)", where:e.location || "", first, last, range,
           gridLast: short ? first : last, time, shortTime: allDay ? "" : clock(e.start.dateTime)};
 }
 
@@ -150,7 +154,7 @@ function openDay(key, list){
   $("popTitle").textContent = label(key,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   $("popList").replaceChildren(...list.map(e => {
     const li = el("li");
-    li.append(el("strong", e.name), el("div", e.time));
+    li.append(el("strong", e.name), el("div", (e.range ? e.range + ", " : "") + e.time));
     if (e.where) li.append(el("div", e.where));
     return li;
   }));
