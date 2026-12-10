@@ -44,6 +44,8 @@ dialog h3{margin:0 0 6px;font-size:1.05rem}
 dialog li{display:block}
 dialog button{margin-top:12px}
 @media(max-width:520px){td{height:84px}td .ev{-webkit-line-clamp:3}.more{font-size:.68rem;line-height:1.2}}
+.ev.rst{background:#c0281f}
+.rst-name{color:#c0281f}
 </style>
 </head>
 <body>
@@ -111,7 +113,8 @@ function normalize(e){
   const time = allDay ? "All day" : multi ? "Starts " + clock(e.start.dateTime) + ", ends " + clock(e.end.dateTime)
     : clock(e.start.dateTime) + " – " + clock(e.end.dateTime)
     + (last !== first && !multi ? " (" + label(last,{month:"short",day:"numeric"}) + ")" : "");
-  return {name:e.summary || "(No title)", where:e.location || "", first, last, range,
+  const rst = /\bRST\b/i.test(e.summary || "");
+  return {name:e.summary || "(No title)", rst, where:e.location || "", first, last, range,
           gridLast: short ? first : last, time, shortTime: allDay ? "" : clock(e.start.dateTime)};
 }
 
@@ -143,7 +146,7 @@ function render(){
     const list = events.filter(e => e.first <= key && key <= e.gridLast);
     if (!list.length) continue;
     const head = (list[0].shortTime ? list[0].shortTime + " " : "") + list[0].name;
-    cell.appendChild(el("div", head, "ev"));
+    cell.appendChild(el("div", head, list[0].rst ? "ev rst" : "ev"));
     if (list.length > 1) cell.appendChild(el("div", "+" + (list.length-1), "more"));
     cell.classList.add("busy");
     cell.tabIndex = 0;
@@ -158,7 +161,7 @@ function openDay(key, list){
   $("popTitle").textContent = label(key,{weekday:"long",month:"long",day:"numeric",year:"numeric"});
   $("popList").replaceChildren(...list.map(e => {
     const li = el("li");
-    li.append(el("strong", e.name), el("div", (e.range ? e.range + ", " : "") + e.time));
+    li.append(el("strong", e.name, e.rst ? "rst-name" : ""), el("div", (e.range ? e.range + ", " : "") + e.time));
     if (e.where) li.append(el("div", e.where));
     return li;
   }));
@@ -178,7 +181,7 @@ function renderList(){
     if (monthName !== shown) $("list").append(el("li", shown = monthName, "month"));
     const li = el("li");
     li.append(el("span", e.range || label(e.first,{weekday:"short",month:"short",day:"numeric"}), "d"),
-              el("span", e.name), el("span", e.time));
+              el("span", e.name, e.rst ? "rst-name" : ""), el("span", e.time));
     if (e.where) li.append(el("span", e.where, "where"));
     $("list").append(li);
   });
