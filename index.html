@@ -46,6 +46,11 @@ dialog button{margin-top:12px}
 @media(max-width:520px){td{height:84px}td .ev{-webkit-line-clamp:3}.more{font-size:.68rem;line-height:1.2}}
 .ev.rst{background:#c0281f}
 .rst-name{color:#c0281f}
+.subscribe{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;margin:18px 0 0}
+.subscribe span{font-size:.9rem;color:#5b6675}
+.btn{display:inline-block;padding:8px 14px;border-radius:6px;background:#1a5fb4;color:#fff;text-decoration:none;font-weight:600;font-size:.9rem}
+.btn.apple{background:#1f2733}
+.btn:hover,.btn:focus-visible{filter:brightness(1.2)}
 </style>
 </head>
 <body>
@@ -64,6 +69,11 @@ dialog button{margin-top:12px}
   <thead><tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr></thead>
   <tbody id="grid"></tbody>
 </table>
+<div class="subscribe">
+  <span>Add this calendar to your phone:</span>
+  <a id="addGoogle" class="btn" target="_blank" rel="noopener">Add to Google Calendar</a>
+  <a id="addApple" class="btn apple" target="_top">Add to Apple Calendar</a>
+</div>
 <h2 id="listTitle"></h2>
 <ul id="list"></ul>
 <p id="note"></p>
@@ -91,6 +101,10 @@ const SAVED = [
 ];
 
 const $ = id => document.getElementById(id);
+
+// Links that let people add this calendar to their own phone.
+$("addGoogle").href = "https://calendar.google.com/calendar/u/0/r?cid=" + btoa(CALENDAR_ID).replace(/=+$/, "");
+$("addApple").href = "webcal://calendar.google.com/calendar/ical/" + encodeURIComponent(CALENDAR_ID) + "/public/basic.ics";
 const dayKey = d => new Intl.DateTimeFormat("en-CA",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit"}).format(d);
 const utc = key => new Date(key + "T12:00:00Z");
 const addDays = (key,n) => { const d = utc(key); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); };
