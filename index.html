@@ -51,6 +51,13 @@ dialog button{margin-top:12px}
 .btn{display:inline-block;padding:8px 14px;border-radius:6px;background:#1a5fb4;color:#fff;text-decoration:none;font-weight:600;font-size:.9rem}
 .btn.apple{background:#1f2733}
 .btn:hover,.btn:focus-visible{filter:brightness(1.2)}
+#filters{margin:18px 0 0;padding:10px 14px 12px;border:1px solid #dde2e9;border-radius:8px}
+#filters legend{padding:0 6px;font-weight:600;font-size:.95rem}
+.fcols{display:grid;grid-template-columns:repeat(3,1fr);gap:0 12px}
+.fcol label{display:flex;align-items:center;gap:6px;padding:6px 0;cursor:pointer}
+.fcol input{width:18px;height:18px;flex:none;margin:0;cursor:pointer}
+#clearFilters{margin-top:6px;font-size:.85rem;padding:4px 10px}
+@media(max-width:520px){#filters{padding:8px 8px 10px}.fcols{gap:0 4px}.fcol label{font-size:.82rem;gap:4px;align-items:flex-start}.fcol input{width:16px;height:16px;margin-top:1px}}
 </style>
 </head>
 <body>
@@ -69,6 +76,11 @@ dialog button{margin-top:12px}
   <thead><tr><th>Sun</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th></tr></thead>
   <tbody id="grid"></tbody>
 </table>
+<fieldset id="filters">
+  <legend>Filter by ministry</legend>
+  <div class="fcols" id="fcols"></div>
+  <button type="button" id="clearFilters" hidden>Clear filters</button>
+</fieldset>
 <div class="subscribe">
   <span>Add this calendar to your phone:</span>
   <a id="addGoogle" class="btn" target="_blank" rel="noopener">Add to Google Calendar</a>
@@ -113,6 +125,34 @@ const clock = s => new Intl.DateTimeFormat("en-US",{timeZone:TZ,hour:"numeric",m
 
 const today = dayKey(new Date());
 const [year, month] = today.split("-").map(Number);
+// Ministry filters. An event matches when its TITLE contains one of the words.
+// Not case-sensitive. Short codes (3 letters or fewer, like HH) must stand alone as a word.
+// The three groups below are the three columns on the page.
+const MINISTRIES = [
+  [
+    {name:"Household",     words:["HH","Household"]},
+    {name:"Elementary",    words:["Elementary"]},
+    {name:"Middle School", words:["MS"]},
+    {name:"High School",   words:["HS"]},
+    {name:"Small Group",   words:["SG"]}
+  ],[
+    {name:"Campus",        words:["Campus","Arise","Pathways"]},
+    {name:"Young Adults",  words:["Adults"]},
+    {name:"Young Families",words:["Families"]},
+    {name:"Womens",        words:["Womens"]}
+  ],[
+    {name:"Medical Mission", words:["Medical"]},
+    {name:"Outreach Mission",words:["Outreach"]},
+    {name:"Music",           words:["Music"]},
+    {name:"Night Vigil",     words:["Vigil"]}
+  ]
+];
+const FLAT = MINISTRIES.flat();
+const escapeRe = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+FLAT.forEach(m => {
+  m.re = new RegExp(m.words.map(w => "\\b" + escapeRe(w) + (w.length <= 3 ? "\\b" : "")).join("|"), "i");
+});
+const active = new Set();
 let offset = 0, events = [];
 
 function normalize(e){
@@ -128,7 +168,10 @@ function normalize(e){
     : clock(e.start.dateTime) + " – " + clock(e.end.dateTime)
     + (last !== first && !multi ? " (" + label(last,{month:"short",day:"numeric"}) + ")" : "");
   const rst = /\bRST\b/i.test(e.summary || "");
-  return {name:e.summary || "(No title)", rst, where:e.location || "", first, last, range,
+  // Apostrophes are ignored so "Women's" still matches "Womens".
+  const plain = (e.summary || "").replace(/['\u2019\u2018`]/g, "");
+  const tags = FLAT.map((m, i) => m.re.test(plain) ? i : -1).filter(i => i >= 0);
+  return {name:e.summary || "(No title)", rst, tags, where:e.location || "", first, last, range,
           gridLast: short ? first : last, time, shortTime: allDay ? "" : clock(e.start.dateTime)};
 }
 
@@ -139,7 +182,12 @@ function el(tag, text, cls){
   return n;
 }
 
+function visibleEvents(){
+  return active.size ? events.filter(e => e.tags.some(t => active.has(t))) : events;
+}
+
 function render(){
+  const vis = visibleEvents();
   const first = new Date(Date.UTC(year, month-1+offset, 1, 12));
   const firstKey = first.toISOString().slice(0,10);
   const days = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth()+1, 0, 12)).getUTCDate();
@@ -157,7 +205,7 @@ function render(){
     const key = addDays(firstKey, n-1);
     if (key === today) cell.className = "today";
     cell.appendChild(el("div", String(n)));
-    const list = events.filter(e => e.first <= key && key <= e.gridLast);
+    const list = vis.filter(e => e.first <= key && key <= e.gridLast);
     if (!list.length) continue;
     const head = (list[0].shortTime ? list[0].shortTime + " " : "") + list[0].name;
     cell.appendChild(el("div", head, list[0].rst ? "ev rst" : "ev"));
@@ -185,7 +233,7 @@ function openDay(key, list){
 function renderList(){
   $("listTitle").textContent = "Whats happening in JY Dallas : next 12 months";
   const end = dayKey(new Date(Date.now() + 365*864e5));
-  const upcoming = events.filter(e => e.last >= today && e.first <= end);
+  const upcoming = visibleEvents().filter(e => e.last >= today && e.first <= end);
   $("list").replaceChildren();
   let shown = "";
   upcoming.forEach(e => {
@@ -199,7 +247,7 @@ function renderList(){
     if (e.where) li.append(el("span", e.where, "where"));
     $("list").append(li);
   });
-  if (!upcoming.length) $("list").append(el("li","No events in the next 12 months."));
+  if (!upcoming.length) $("list").append(el("li", active.size ? "No events match the selected filters." : "No events in the next 12 months."));
 }
 
 async function fetchLive(){
@@ -228,6 +276,27 @@ function show(items, note){
 $("popClose").onclick = () => $("pop").close();
 // A click on the dimmed background closes the pop-up.
 $("pop").onclick = ev => { if (ev.target === $("pop")) $("pop").close(); };
+MINISTRIES.forEach(group => {
+  const col = $("fcols").appendChild(el("div", "", "fcol"));
+  group.forEach(m => {
+    const lab = col.appendChild(el("label"));
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.onchange = () => {
+      const i = FLAT.indexOf(m);
+      if (box.checked) active.add(i); else active.delete(i);
+      $("clearFilters").hidden = !active.size;
+      render(); renderList();
+    };
+    lab.append(box, " " + m.name);
+  });
+});
+$("clearFilters").onclick = () => {
+  active.clear();
+  document.querySelectorAll("#fcols input").forEach(b => b.checked = false);
+  $("clearFilters").hidden = true;
+  render(); renderList();
+};
 $("prev").onclick = () => { offset--; render(); };
 $("next").onclick = () => { offset++; render(); };
 
