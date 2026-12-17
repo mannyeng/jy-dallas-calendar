@@ -58,6 +58,18 @@ dialog button{margin-top:12px}
 .fcol input{width:18px;height:18px;flex:none;margin:0;cursor:pointer}
 #clearFilters{margin-top:6px;font-size:.85rem;padding:4px 10px}
 @media(max-width:520px){#filters{padding:8px 8px 10px}.fcols{gap:0 4px}.fcol label{font-size:.82rem;gap:4px;align-items:flex-start}.fcol input{width:16px;height:16px;margin-top:1px}}
+.flyer-link{display:inline-flex;vertical-align:middle;margin:0 0 0 6px;padding:2px;border:0;background:none;cursor:pointer;border-radius:4px;color:#1a5fb4;line-height:0}
+.flyer-link svg{width:20px;height:20px}
+.flyer-link:hover,.flyer-link:focus-visible{background:#e3edfa}
+.reg-link{display:inline-block;vertical-align:middle;margin-left:8px;padding:1px 10px;border:1px solid #1a5fb4;border-radius:999px;font-size:.8rem;font-weight:600;color:#1a5fb4;text-decoration:none;white-space:nowrap}
+.reg-link:hover,.reg-link:focus-visible{background:#1a5fb4;color:#fff}
+#flyer{width:min(760px,calc(100% - 24px));max-height:92vh;overflow:auto;background:#fff}
+#flyerClose{position:sticky;top:8px;float:right;z-index:1;margin:8px 8px 0 0;width:36px;height:36px;padding:0;border-radius:50%;font-size:22px;line-height:1;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+#flyerBody .fimg{display:block}
+#flyerBody img{display:block;max-width:100%;height:auto;margin:0 auto;cursor:zoom-in}
+#flyerBody .ft{padding:10px 16px 4px;font-weight:600}
+#flyerBody .fo,#flyerBody .fe{padding:8px 16px 12px;margin:0;font-size:.85rem;color:#5b6675;text-align:center}
+#flyerBody .fe{color:#1f2733}
 </style>
 </head>
 <body>
@@ -96,6 +108,10 @@ dialog button{margin-top:12px}
     <ul id="popList"></ul>
     <button id="popClose">Close</button>
   </div>
+</dialog>
+<dialog id="flyer" aria-label="Flyer">
+  <button id="flyerClose" type="button" aria-label="Close flyer">&times;</button>
+  <div id="flyerBody"></div>
 </dialog>
 <script>
 // To update automatically, paste a Google Calendar API key between the quotes.
@@ -171,7 +187,15 @@ function normalize(e){
   // Apostrophes are ignored so "Women's" still matches "Womens".
   const plain = (e.summary || "").replace(/['\u2019\u2018`]/g, "");
   const tags = FLAT.map((m, i) => m.re.test(plain) ? i : -1).filter(i => i >= 0);
-  return {name:e.summary || "(No title)", rst, tags, where:e.location || "", first, last, range,
+  // Flyers: files attached to the event in Google Calendar (for example a JPEG from Google Drive).
+  const flyers = (e.attachments || [])
+    .filter(a => /^https:\/\//i.test(a.fileUrl || ""))
+    .map(a => {
+      const m = a.fileUrl.match(/\/d\/([\w-]+)|[?&]id=([\w-]+)/);
+      return {url: a.fileUrl, title: a.title || "Flyer", id: a.fileId || (m && (m[1] || m[2])) || ""};
+    });
+  const links = findLinks(e.description || "");
+  return {name:e.summary || "(No title)", rst, tags, flyers, links, where:e.location || "", first, last, range,
           gridLast: short ? first : last, time, shortTime: allDay ? "" : clock(e.start.dateTime)};
 }
 
@@ -230,6 +254,74 @@ function openDay(key, list){
   $("pop").showModal();
 }
 
+const FLYER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>';
+
+// Finds web addresses in an event description. Only http and https links are kept.
+function findLinks(text){
+  const found = [];
+  const add = u => { u = (u || "").trim(); if (/^https?:\/\//i.test(u) && !found.includes(u)) found.push(u); };
+  // The description is stored as HTML. Put a space at line breaks so addresses on separate lines stay separate.
+  const doc = new DOMParser().parseFromString(text.replace(/<\s*(br|\/p|\/div|\/li)\b[^>]*>/gi, " $&"), "text/html");
+  doc.querySelectorAll("a[href]").forEach(a => add(a.getAttribute("href")));
+  (doc.body.textContent.match(/https?:\/\/[^\s<>"')\]]+/gi) || []).forEach(u => add(u.replace(/[.,;:!?]+$/, "")));
+  return found;
+}
+
+function outLink(href, cls){
+  const a = el("a", "", cls);
+  a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+  return a;
+}
+
+function openFlyer(e){
+  const body = $("flyerBody");
+  body.replaceChildren();
+  e.flyers.forEach(f => {
+    const wrap = body.appendChild(el("div", "", "fl"));
+    if (e.flyers.length > 1) wrap.append(el("div", f.title, "ft"));
+    const note = () => {
+      const p = el("p", "", "fo");
+      const a = outLink(f.url, "");
+      a.textContent = "Open the flyer in a new tab";
+      p.append(a);
+      return p;
+    };
+    if (/^[\w-]+$/.test(f.id)) {
+      const link = outLink(f.url, "fimg");
+      link.title = "Click to open the flyer in a new tab";
+      const img = document.createElement("img");
+      img.alt = "Flyer: " + e.name;
+      img.src = "https://drive.google.com/thumbnail?id=" + f.id + "&sz=w1600";
+      img.onerror = () => { cap.remove(); link.replaceWith(el("p", "The flyer picture could not be shown here. In Google Drive, set the file to \"Anyone with the link can view\".", "fe")); wrap.append(note()); };
+      link.append(img);
+      const cap = el("p", "Click the flyer to open it in a new tab.", "fo");
+      wrap.append(link, cap);
+    } else {
+      wrap.append(note());
+    }
+  });
+  $("flyer").showModal();
+}
+
+// The event title, followed by a flyer icon and a Register link when the event has them.
+function titleCell(e){
+  const n = el("span", e.name, e.rst ? "rst-name" : "");
+  e.flyers.forEach(f => {
+    const b = el("button", "", "flyer-link");
+    b.type = "button"; b.title = "View flyer"; b.setAttribute("aria-label", "View flyer for " + e.name);
+    b.innerHTML = FLYER_ICON;
+    b.onclick = () => openFlyer(e);
+    n.append(b);
+  });
+  e.links.forEach((u, i) => {
+    const a = outLink(u, "reg-link");
+    a.textContent = i === 0 ? "Register" : new URL(u).hostname.replace(/^www\./, "");
+    a.setAttribute("aria-label", (i === 0 ? "Register for " : "More information about ") + e.name);
+    n.append(a);
+  });
+  return n;
+}
+
 function renderList(){
   $("listTitle").textContent = "Whats happening in JY Dallas : next 12 months";
   const end = dayKey(new Date(Date.now() + 365*864e5));
@@ -243,7 +335,7 @@ function renderList(){
     if (monthName !== shown) $("list").append(el("li", shown = monthName, "month"));
     const li = el("li");
     li.append(el("span", e.range || label(e.first,{weekday:"short",month:"short",day:"numeric"}), "d"),
-              el("span", e.name, e.rst ? "rst-name" : ""), el("span", e.time));
+              titleCell(e), el("span", e.time));
     if (e.where) li.append(el("span", e.where, "where"));
     $("list").append(li);
   });
@@ -274,6 +366,9 @@ function show(items, note){
 }
 
 $("popClose").onclick = () => $("pop").close();
+$("flyerClose").onclick = () => $("flyer").close();
+// A click anywhere outside the flyer closes it.
+$("flyer").onclick = ev => { if (ev.target === $("flyer")) $("flyer").close(); };
 // A click on the dimmed background closes the pop-up.
 $("pop").onclick = ev => { if (ev.target === $("pop")) $("pop").close(); };
 MINISTRIES.forEach(group => {
